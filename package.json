@@ -1,0 +1,13 @@
+{
+  "name": "hospital-finder",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "backend:dev": "cd backend && uvicorn app.main:app --reload",
+    "backend:migrate": "cd backend && alembic upgrade head",
+    "backend:seed": "cd backend && python seed.py",
+    "frontend:dev": "npm run dev --prefix frontend",
+    "frontend:build": "npm run build --prefix frontend",
+    "compose:up": "docker compose up --build"
+  }
+}

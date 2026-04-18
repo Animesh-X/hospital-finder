@@ -1,0 +1,1 @@
+"""Hospital Finder backend package."""
