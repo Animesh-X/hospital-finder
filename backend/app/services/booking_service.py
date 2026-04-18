@@ -44,19 +44,28 @@ def _serialize_booking(booking: Booking) -> BookingResponse:
 async def create_booking(
     db: AsyncSession, current_user: User, payload: BookingCreate
 ) -> BookingResponse:
-    async with db.begin():
+    try:
         slot_query: Select[tuple[SlotCapacity]] = (
             select(SlotCapacity)
-            .options(
-                joinedload(SlotCapacity.hospital_vaccine).joinedload(HospitalVaccine.hospital),
-                joinedload(SlotCapacity.hospital_vaccine).joinedload(HospitalVaccine.vaccine),
-            )
             .where(SlotCapacity.id == payload.slot_capacity_id)
             .with_for_update()
         )
         slot = (await db.execute(slot_query)).scalar_one_or_none()
         if slot is None or slot.hospital_vaccine_id != payload.hospital_vaccine_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Slot capacity not found")
+
+        hospital_vaccine = (
+            await db.execute(
+                select(HospitalVaccine)
+                .where(HospitalVaccine.id == payload.hospital_vaccine_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if hospital_vaccine is None or hospital_vaccine.id != slot.hospital_vaccine_id:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Hospital vaccine not found",
+            )
 
         existing_booking = await db.execute(
             select(Booking).where(
@@ -75,12 +84,17 @@ async def create_booking(
         booking = Booking(
             user_id=current_user.id,
             slot_capacity_id=slot.id,
-            locked_price=Decimal(slot.hospital_vaccine.price_per_dose),
+            locked_price=Decimal(hospital_vaccine.price_per_dose),
             status=BookingStatus.CONFIRMED,
             booked_at=datetime.now(timezone.utc),
             confirmation_code=_generate_confirmation_code(),
         )
         db.add(booking)
+        await db.flush()
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
 
     booking_result = await db.execute(
         select(Booking)
@@ -101,18 +115,9 @@ async def create_booking(
 async def cancel_booking(
     db: AsyncSession, current_user: User, booking_id: uuid.UUID
 ) -> BookingResponse:
-    async with db.begin():
+    try:
         booking_query = (
             select(Booking)
-            .options(
-                joinedload(Booking.user),
-                joinedload(Booking.slot_capacity)
-                .joinedload(SlotCapacity.hospital_vaccine)
-                .joinedload(HospitalVaccine.hospital),
-                joinedload(Booking.slot_capacity)
-                .joinedload(SlotCapacity.hospital_vaccine)
-                .joinedload(HospitalVaccine.vaccine),
-            )
             .where(Booking.id == booking_id, Booking.user_id == current_user.id)
             .with_for_update()
         )
@@ -129,25 +134,33 @@ async def cancel_booking(
         ).scalar_one()
         booking.status = BookingStatus.CANCELLED
         slot.booked_slots = max(slot.booked_slots - 1, 0)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
 
-    return _serialize_booking(booking)
+    booking_result = await db.execute(
+        select(Booking)
+        .options(
+            joinedload(Booking.user),
+            joinedload(Booking.slot_capacity)
+            .joinedload(SlotCapacity.hospital_vaccine)
+            .joinedload(HospitalVaccine.hospital),
+            joinedload(Booking.slot_capacity)
+            .joinedload(SlotCapacity.hospital_vaccine)
+            .joinedload(HospitalVaccine.vaccine),
+        )
+        .where(Booking.id == booking.id)
+    )
+    return _serialize_booking(booking_result.scalar_one())
 
 
 async def modify_booking(
     db: AsyncSession, current_user: User, booking_id: uuid.UUID, payload: BookingModify
 ) -> BookingResponse:
-    async with db.begin():
+    try:
         booking_query = (
             select(Booking)
-            .options(
-                joinedload(Booking.user),
-                joinedload(Booking.slot_capacity)
-                .joinedload(SlotCapacity.hospital_vaccine)
-                .joinedload(HospitalVaccine.hospital),
-                joinedload(Booking.slot_capacity)
-                .joinedload(SlotCapacity.hospital_vaccine)
-                .joinedload(HospitalVaccine.vaccine),
-            )
             .where(Booking.id == booking_id, Booking.user_id == current_user.id)
             .with_for_update()
         )
@@ -163,10 +176,6 @@ async def modify_booking(
         old_slot = (
             await db.execute(
                 select(SlotCapacity)
-                .options(
-                    joinedload(SlotCapacity.hospital_vaccine).joinedload(HospitalVaccine.hospital),
-                    joinedload(SlotCapacity.hospital_vaccine).joinedload(HospitalVaccine.vaccine),
-                )
                 .where(SlotCapacity.id == booking.slot_capacity_id)
                 .with_for_update()
             )
@@ -175,16 +184,22 @@ async def modify_booking(
         new_slot = (
             await db.execute(
                 select(SlotCapacity)
-                .options(
-                    joinedload(SlotCapacity.hospital_vaccine).joinedload(HospitalVaccine.hospital),
-                    joinedload(SlotCapacity.hospital_vaccine).joinedload(HospitalVaccine.vaccine),
-                )
                 .where(SlotCapacity.id == payload.slot_capacity_id)
                 .with_for_update()
             )
         ).scalar_one_or_none()
         if new_slot is None or new_slot.hospital_vaccine_id != payload.hospital_vaccine_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target slot not found")
+
+        new_hospital_vaccine = (
+            await db.execute(
+                select(HospitalVaccine)
+                .where(HospitalVaccine.id == payload.hospital_vaccine_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if new_hospital_vaccine is None or new_hospital_vaccine.id != new_slot.hospital_vaccine_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Target vaccine not found")
 
         duplicate = await db.execute(
             select(Booking).where(
@@ -202,7 +217,11 @@ async def modify_booking(
         old_slot.booked_slots = max(old_slot.booked_slots - 1, 0)
         new_slot.booked_slots += 1
         booking.slot_capacity_id = new_slot.id
-        booking.locked_price = Decimal(new_slot.hospital_vaccine.price_per_dose)
+        booking.locked_price = Decimal(new_hospital_vaccine.price_per_dose)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
 
     await db.refresh(booking, attribute_names=["slot_capacity"])
     refreshed = await db.execute(

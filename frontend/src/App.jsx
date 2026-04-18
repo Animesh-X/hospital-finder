@@ -13,15 +13,19 @@ import Register from "./pages/Register";
 
 export default function App() {
   const { isAuthenticated, user } = useAuth();
+  const authenticatedRedirect = user?.role === "ADMIN" ? "/admin" : "/";
 
   return (
     <div className="min-h-screen">
       <Navbar />
       <Routes>
-        <Route path="/login" element={isAuthenticated ? <Navigate to="/" replace /> : <Login />} />
-        <Route path="/register" element={isAuthenticated ? <Navigate to="/" replace /> : <Register />} />
+        <Route path="/login" element={isAuthenticated ? <Navigate to={authenticatedRedirect} replace /> : <Login />} />
+        <Route
+          path="/register"
+          element={isAuthenticated ? <Navigate to={authenticatedRedirect} replace /> : <Register />}
+        />
 
-        <Route element={<ProtectedRoute />}>
+        <Route element={<ProtectedRoute role="PATIENT" />}>
           <Route path="/" element={<Home />} />
           <Route path="/hospitals/:hospitalId" element={<HospitalDetail />} />
           <Route path="/booking-confirmation/:bookingId" element={<BookingConfirmation />} />

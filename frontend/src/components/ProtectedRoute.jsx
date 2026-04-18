@@ -11,7 +11,7 @@ export default function ProtectedRoute({ role }) {
   }
 
   if (role && user?.role !== role) {
-    return <Navigate to="/" replace />;
+    return <Navigate to={user?.role === "ADMIN" ? "/admin" : "/"} replace />;
   }
 
   return <Outlet />;

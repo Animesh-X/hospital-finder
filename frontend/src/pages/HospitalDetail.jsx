@@ -26,6 +26,7 @@ export default function HospitalDetail() {
   const [availability, setAvailability] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submittingId, setSubmittingId] = useState(null);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
   const bookingToModify = location.state?.booking || null;
   const bookingId = searchParams.get("bookingId") || bookingToModify?.id || null;
@@ -40,7 +41,7 @@ export default function HospitalDetail() {
 
   useEffect(() => {
     loadData();
-  }, [hospitalId, range.start_date, range.end_date]);
+  }, [hospitalId]);
 
   async function loadData() {
     try {
@@ -55,6 +56,19 @@ export default function HospitalDetail() {
       toast.error(error.response?.data?.message || "Unable to load hospital details");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function fetchAvailability() {
+    try {
+      setAvailabilityLoading(true);
+      const availabilityResponse = await getHospitalAvailability(hospitalId, range);
+      setAvailability(availabilityResponse.data.availability);
+      toast.success("Availability updated");
+    } catch (error) {
+      toast.error(error.response?.data?.message || "Unable to load availability");
+    } finally {
+      setAvailabilityLoading(false);
     }
   }
 
@@ -134,6 +148,17 @@ export default function HospitalDetail() {
                   onChange={(event) => setRange((current) => ({ ...current, end_date: event.target.value }))}
                 />
               </label>
+            </div>
+
+            <div className="mt-4">
+              <button
+                type="button"
+                className="rounded-full bg-brand px-5 py-3 text-sm font-semibold text-white disabled:bg-brand/50"
+                onClick={fetchAvailability}
+                disabled={availabilityLoading}
+              >
+                {availabilityLoading ? "Fetching..." : "Fetch Availability"}
+              </button>
             </div>
           </section>
 

@@ -14,6 +14,8 @@ from app.utils.security import hash_password
 ADMIN_USERS = [
     {"name": "Asha Admin", "email": "asha.admin@example.com"},
     {"name": "Rohan Admin", "email": "rohan.admin@example.com"},
+    {"name": "Meera Kapoor", "email": "meera.admin@example.com"},
+    {"name": "Dev Malhotra", "email": "dev.admin@example.com"},
 ]
 
 PATIENT_USERS = [
@@ -22,6 +24,13 @@ PATIENT_USERS = [
     {"name": "Kabir Mehta", "email": "kabir@example.com"},
     {"name": "Neha Rao", "email": "neha@example.com"},
     {"name": "Vikram Patel", "email": "vikram@example.com"},
+    {"name": "Riya Sen", "email": "riya@example.com"},
+    {"name": "Aditya Menon", "email": "aditya@example.com"},
+    {"name": "Pooja Iyer", "email": "pooja@example.com"},
+    {"name": "Sanjay Das", "email": "sanjay@example.com"},
+    {"name": "Kiran Thomas", "email": "kiran@example.com"},
+    {"name": "Maya Joshi", "email": "maya@example.com"},
+    {"name": "Rahul Khanna", "email": "rahul@example.com"},
 ]
 
 HOSPITALS = [
@@ -59,6 +68,27 @@ HOSPITALS = [
         "city": "Hyderabad",
         "pincode": "500001",
         "phone": "9876500005",
+    },
+    {
+        "name": "NorthStar Multispeciality",
+        "address": "7 MG Road",
+        "city": "Pune",
+        "pincode": "411001",
+        "phone": "9876500006",
+    },
+    {
+        "name": "Riverfront Health Hub",
+        "address": "19 Sabarmati Avenue",
+        "city": "Ahmedabad",
+        "pincode": "380001",
+        "phone": "9876500007",
+    },
+    {
+        "name": "Lakeview Family Hospital",
+        "address": "52 Sector 18",
+        "city": "Noida",
+        "pincode": "201301",
+        "phone": "9876500008",
     },
 ]
 
@@ -153,14 +183,37 @@ async def seed() -> None:
 
         await session.flush()
 
-        sample_slots = slot_capacities[:5]
-        for patient, slot in zip(patients, sample_slots, strict=False):
+        sample_slots = slot_capacities[:18]
+        for index, patient in enumerate(patients):
+            slot = sample_slots[index % len(sample_slots)]
+            status = BookingStatus.CANCELLED if index in {3, 8} else BookingStatus.CONFIRMED
+            booking = Booking(
+                user_id=patient.id,
+                slot_capacity_id=slot.id,
+                locked_price=slot.hospital_vaccine.price_per_dose,
+                status=status,
+                booked_at=datetime.now(timezone.utc) - timedelta(hours=index),
+                confirmation_code=uuid.uuid4().hex[:8].upper(),
+            )
+            if status == BookingStatus.CONFIRMED:
+                slot.booked_slots = min(slot.booked_slots + 1, slot.total_slots)
+            session.add(booking)
+
+        extra_confirmed_pairs = [
+            (patients[0], sample_slots[9]),
+            (patients[1], sample_slots[10]),
+            (patients[2], sample_slots[11]),
+            (patients[4], sample_slots[12]),
+            (patients[5], sample_slots[13]),
+            (patients[6], sample_slots[14]),
+        ]
+        for offset, (patient, slot) in enumerate(extra_confirmed_pairs, start=1):
             booking = Booking(
                 user_id=patient.id,
                 slot_capacity_id=slot.id,
                 locked_price=slot.hospital_vaccine.price_per_dose,
                 status=BookingStatus.CONFIRMED,
-                booked_at=datetime.now(timezone.utc),
+                booked_at=datetime.now(timezone.utc) - timedelta(days=offset),
                 confirmation_code=uuid.uuid4().hex[:8].upper(),
             )
             slot.booked_slots = min(slot.booked_slots + 1, slot.total_slots)

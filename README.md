@@ -178,6 +178,8 @@ Sample admin accounts:
 
 - `asha.admin@example.com`
 - `rohan.admin@example.com`
+- `meera.admin@example.com`
+- `dev.admin@example.com`
 
 Sample patient accounts:
 
@@ -186,6 +188,13 @@ Sample patient accounts:
 - `kabir@example.com`
 - `neha@example.com`
 - `vikram@example.com`
+- `riya@example.com`
+- `aditya@example.com`
+- `pooja@example.com`
+- `sanjay@example.com`
+- `kiran@example.com`
+- `maya@example.com`
+- `rahul@example.com`
 
 ## API Notes
 
